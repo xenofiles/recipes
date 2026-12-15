@@ -24,19 +24,19 @@ build sub ($ctx) {
         <<~'HEADER'
         #ifndef XENODEMO_H
         #define XENODEMO_H
-
         #define XENODEMO_VERSION "1.0.0"
-
         static inline int xenodemo_add(int a, int b) {
             return a + b;
         }
-
         #endif
         HEADER
     );
 
-    # Generate static archive stub for linker flag discovery
-    my $lib_name = $ctx->is_windows && !$ctx->is_mingw ? 'xenodemo.lib' : 'libxenodemo.a';
+    # Generate static archive or import library stub for linker flag discovery
+    my $lib_name = 
+        ( $ctx->is_windows && !$ctx->is_mingw ) ? 'xenodemo.lib' :
+        ( $ctx->is_plat('cygwin') || $ctx->is_plat('msys') ) ? 'libxenodemo.dll.a' :
+        'libxenodemo.a';
     Xeno::Util::write_bytes( File::Spec->catfile( $lib, $lib_name ), "!<arch>\n" );
 };
 

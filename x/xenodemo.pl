@@ -36,8 +36,9 @@ build sub ($ctx) {
     );
 
     # Automatically generate correct static/import library name for the host platform
-    my $lib_name = $ctx->is_shared ? ( $ctx->import_lib_filename('xenodemo') // $ctx->static_lib_filename('xenodemo') )
-                                   : $ctx->static_lib_filename('xenodemo');
+    my $lib_name = 
+        ($ctx->is_plat('cygwin') || $ctx->is_plat('msys')) ? 'libtinymath.dll.a' :
+        $ctx->is_windows ? 'tinymath.lib' : 'libtinymath.a';
 
     Xeno::Util::write_bytes( File::Spec->catfile( $lib, $lib_name ), "!<arch>\n" );
 };

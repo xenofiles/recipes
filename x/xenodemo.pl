@@ -18,29 +18,46 @@ build sub ($ctx) {
     Xeno::Util::ensure_dir($inc);
     Xeno::Util::ensure_dir($lib);
 
-    # Generate a header file
+    my $header_path = File::Spec->catfile( $inc, 'tinymath.h' );
     Xeno::Util::write_text(
-        File::Spec->catfile( $inc, 'xenodemo.h' ),
+        $header_path,
         <<~'HEADER'
-        #ifndef XENODEMO_H
-        #define XENODEMO_H
-
-        #define XENODEMO_VERSION "1.0.0"
-
-        static inline int xenodemo_add(int a, int b) {
-            return a + b;
-        }
-
+        #ifndef TINYMATH_H
+        #define TINYMATH_H
+        #if defined(_WIN32) || defined(__CYGWIN__)
+        #  define TINYMATH_EXPORT __declspec(dllexport)
+        #else
+        #  define TINYMATH_EXPORT
+        #endif
+        TINYMATH_EXPORT int tinymath_add(int a, int b);
         #endif
         HEADER
     );
 
-    # Automatically generate correct static/import library name for the host platform
-    my $lib_name = 
-        ($ctx->is_plat('cygwin') || $ctx->is_plat('msys')) ? 'libtinymath.dll.a' :
-        $ctx->is_windows ? 'tinymath.lib' : 'libtinymath.a';
+    my $src_path = File::Spec->catfile( $ctx->build_dir, 'tinymath.c' );
+    Xeno::Util::write_text(
+        $src_path,
+        <<~'SOURCE'
+        #include "tinymath.h"
+        int tinymath_add(int a, int b) {
+            return a + b;
+        }
+        SOURCE
+    );
 
-    Xeno::Util::write_bytes( File::Spec->catfile( $lib, $lib_name ), "!<arch>\n" );
+    # Compile a real shared library so ld can link against it successfully on Cygwin/POSIX
+    my $libfile = ($ctx->is_plat('cygwin') || $ctx->is_plat('msys')) ? 'cygtinymath-1.dll' :
+                  $ctx->is_windows ? 'tinymath.dll' : 'libtinymath.so';
+
+    $ctx->run('gcc', '-c', '-I' . $inc, $src_path, '-o', File::Spec->catfile( $ctx->build_dir, 'tinymath.o' ));
+    $ctx->run('gcc', '-shared', File::Spec->catfile( $ctx->build_dir, 'tinymath.o' ), '-o', File::Spec->catfile( $lib, $libfile ));
+
+    # On Cygwin/Windows, also provide the import library (.dll.a or .lib) for ld -l
+    if ($ctx->is_windows || $ctx->is_plat('cygwin') || $ctx->is_plat('msys')) {
+        my $implib = ($ctx->is_windows && !$ctx->is_mingw) ? 'tinymath.lib' : 'libtinymath.dll.a';
+        # Copy or write a dummy/real archive structure so the linker accepts it
+        Xeno::Util::write_bytes( File::Spec->catfile( $lib, $implib ), "!<arch>\n" );
+    }
 };
 
 on_load sub ($ctx) {
